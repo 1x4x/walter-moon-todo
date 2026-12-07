@@ -1,0 +1,372 @@
+@page "/"
+@page "/boards/{BoardId:guid}"
+@inject BoardStore Store
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Moon Todo</PageTitle>
+
+<header class="topbar">
+    <a class="brand" href=""><img class="moon" src="moon-todo-logo.png" alt="" width="32" height="32" /> Moon Todo</a>
+    <div class="top-actions">
+        <select aria-label="Switch board" value="@(board?.Id.ToString() ?? "")" @onchange="SwitchBoard">
+            @if (board is null) { <option value="">Select a board</option> }
+            @foreach (var entry in boards)
+            {
+                <option value="@entry.Id">@entry.Name</option>
+            }
+        </select>
+        <button class="primary" @onclick="OpenNewBoard">＋ New board</button>
+    </div>
+</header>
+
+<main>
+    @if (board is { } current)
+    {
+        var count = current.Tasks.Count(todo => todo is not null);
+        var done = current.Tasks.Count(todo => todo?.Done == true);
+        <div class="board-shell" style="@BoardStyle(current)">
+        <section class="board-header">
+            <div class="board-intro">
+                <h1>@current.Name</h1>
+                <div class="board-stats">
+                    <span>@done of @count complete</span>
+                    <progress max="@Math.Max(count, 1)" value="@done" aria-label="Tasks complete"></progress>
+                    <span>@count / @Board.Capacity slots used</span>
+                </div>
+            </div>
+            <div class="board-actions">
+                <button @onclick="CopyLink">Copy link</button>
+                <button @onclick="OpenSettings">Board settings</button>
+            </div>
+        </section>
+
+        <div class="task-grid">
+            @for (var index = 0; index < Board.Capacity; index++)
+            {
+                var slot = index;
+                var todo = current.Tasks[index];
+                if (todo is null)
+                {
+                    <button class="empty-slot" style="--slot-border:@current.Border" aria-label="Add task in slot @(slot + 1)" @onclick="() => OpenTask(slot)">
+                        <span class="add-symbol" aria-hidden="true">＋</span> Add task
+                    </button>
+                }
+                else
+                {
+                    <article class="task @(todo.Done ? "complete" : "")" style="--task-bg:@todo.Color;--task-border:@todo.Border;--task-fg:@TaskForeground(todo.Color)">
+                        <div class="task-head">
+                            <input type="checkbox" checked="@todo.Done" aria-label="@((todo.Done ? "Reopen " : "Complete ") + todo.Title)" @onchange="() => Toggle(slot)" />
+                            <h2>@todo.Title</h2>
+                            <button class="plain" aria-label="Edit @todo.Title" @onclick="() => OpenTask(slot)">Edit</button>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(todo.Notes))
+                        {
+                            <p>@todo.Notes</p>
+                        }
+                    </article>
+                }
+            }
+        </div>
+        </div>
+    }
+    else
+    {
+        <section class="no-board">
+            <h1>@(BoardId.HasValue ? "Board unavailable" : "Your boards")</h1>
+            <p>@(BoardId.HasValue ? "Choose another board or create a new one." : "Create a board to start adding tasks.")</p>
+            <button class="primary" @onclick="OpenNewBoard">＋ New board</button>
+        </section>
+    }
+    <p class="notice" role="status">@notice</p>
+</main>
+
+@if (editor is not null)
+{
+    <div class="overlay">
+        <section class="editor" role="dialog" aria-modal="true" aria-labelledby="editor-title" @onkeydown="HandleKey">
+            <div class="editor-head">
+                <h2 id="editor-title">@(editor == "new" ? "New board" : editor == "board" ? "Board settings" : addingTask ? "Add task" : "Edit task")</h2>
+                <button class="plain" aria-label="Close editor" @onclick="Close">✕</button>
+            </div>
+            <form @onsubmit="Save" @onsubmit:preventDefault>
+                <label>@(editor == "task" ? "Task title" : "Board name")
+                    <input @bind="draftName" maxlength="100" required />
+                </label>
+                @if (editor == "task")
+                {
+                    <label>Notes <textarea @bind="draftNotes" maxlength="2000" rows="4"></textarea></label>
+                    <label class="inline"><input type="checkbox" @bind="draftDone" /> Completed</label>
+                }
+                @if (editor != "new")
+                {
+                    <div class="colors">
+                        <label>Background color <input type="color" @bind="draftColor" /></label>
+                        <label>Border color <input type="color" @bind="draftBorder" /></label>
+                    </div>
+                }
+                @if (editor == "board")
+                {
+                    <label>Background image
+                        <InputFile OnChange="SelectImage" accept="image/png,image/jpeg,image/webp,image/gif" />
+                    </label>
+                    <small>PNG, JPG, WebP or GIF · up to 2 MB</small>
+                    @if (draftImage is not null)
+                    {
+                        <div class="image-row">
+                            <img src="@($"data:{draftImage.ContentType};base64,{Convert.ToBase64String(draftImage.Bytes)}")" alt="Board background preview" />
+                            <button type="button" @onclick="() => draftImage = null">Remove image</button>
+                        </div>
+                    }
+                }
+                @if (error is not null) { <p class="error" role="alert">@error</p> }
+                <div class="editor-actions">
+                    @if (editor == "board" || editor == "task" && !addingTask)
+                    {
+                        <button class="danger" type="button" @onclick="Delete">@(editor == "board" ? "Delete board" : "Delete task")</button>
+                    }
+                    <span class="spacer"></span>
+                    <button type="button" @onclick="Close">Cancel</button>
+                    <button class="primary" type="submit" disabled="@readingImage">@(editor == "new" || editor == "task" && addingTask ? "Create" : "Save changes")</button>
+                </div>
+            </form>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid? BoardId { get; set; }
+    private Board[] boards = [];
+    private Board? board;
+    private string? editor, error, notice;
+    private string draftName = "", draftNotes = "", draftColor = "", draftBorder = "";
+    private bool draftDone, addingTask, readingImage;
+    private int selectedSlot;
+    private Todo? originalTask;
+    private BoardImage? draftImage;
+    private long imageVersion;
+
+    protected override void OnParametersSet()
+    {
+        Close();
+        notice = null;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        boards = Store.List();
+        board = BoardId is { } id ? boards.FirstOrDefault(entry => entry.Id == id) : boards.FirstOrDefault();
+    }
+
+    private string BoardStyle(Board current) =>
+        $"--board-bg:{current.Color};--board-border:{current.Border};" +
+        (current.Image is null ? "" : $"--board-image:url(board-image/{current.Id}?v={imageVersion})");
+
+    private void SwitchBoard(ChangeEventArgs args)
+    {
+        if (Guid.TryParse(args.Value?.ToString(), out var id)) Nav.NavigateTo($"boards/{id}");
+    }
+
+    private void OpenNewBoard()
+    {
+        Close();
+        draftName = "";
+        editor = "new";
+    }
+
+    private void OpenSettings()
+    {
+        Close();
+        if (board is not { } current) return;
+        draftName = current.Name;
+        draftColor = current.Color;
+        draftBorder = current.Border;
+        draftImage = current.Image;
+        editor = "board";
+    }
+
+    private void OpenTask(int slot)
+    {
+        Close();
+        var todo = board?.Tasks[slot];
+        selectedSlot = slot;
+        originalTask = todo;
+        addingTask = todo is null;
+        draftName = todo?.Title ?? "";
+        draftNotes = todo?.Notes ?? "";
+        draftDone = todo?.Done ?? false;
+        draftColor = todo?.Color ?? Board.DefaultSurface;
+        draftBorder = todo?.Border ?? Board.DefaultBorder;
+        editor = "task";
+    }
+
+    private void Close()
+    {
+        editor = error = null;
+        draftImage = null;
+    }
+
+    private void HandleKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") Close();
+    }
+
+    private async Task SelectImage(InputFileChangeEventArgs args)
+    {
+        const int maxSize = 2 * 1024 * 1024;
+        error = null;
+        readingImage = true;
+        try
+        {
+            await using var stream = args.File.OpenReadStream(maxSize);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            byte[] bytes = memory.ToArray();
+            string? type = DetectImage(bytes);
+            if (editor != "board") return;
+            if (type is null) { error = "Choose a PNG, JPG, WebP or GIF image."; return; }
+            draftImage = new(type, bytes);
+        }
+        catch (IOException)
+        {
+            if (editor == "board") error = "The image could not be read. Choose an image up to 2 MB.";
+        }
+        finally { readingImage = false; }
+    }
+
+    private static string? DetectImage(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return "image/png";
+        if (bytes.StartsWith(new byte[] { 255, 216, 255 })) return "image/jpeg";
+        if (bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8)) return "image/gif";
+        if (bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes[8..].StartsWith("WEBP"u8)) return "image/webp";
+        return null;
+    }
+
+    private static string Color(string value, string fallback) =>
+        value.Length == 7 && value[0] == '#' && value.Skip(1).All(Uri.IsHexDigit) ? value : fallback;
+
+    private static string TaskForeground(string color)
+    {
+        static double Linear(int channel)
+        {
+            var value = channel / 255.0;
+            return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+        }
+
+        var rgb = Convert.ToInt32(Color(color, Board.DefaultSurface)[1..], 16);
+        var luminance = 0.2126 * Linear(rgb >> 16) +
+            0.7152 * Linear((rgb >> 8) & 255) + 0.0722 * Linear(rgb & 255);
+        return luminance > 0.179 ? "#000000" : "#ffffff";
+    }
+
+    private void Save()
+    {
+        if (readingImage) return;
+        var name = draftName.Trim();
+        if (name.Length is 0 or > 100) { error = "Enter a name between 1 and 100 characters."; return; }
+
+        try
+        {
+            if (editor == "new")
+            {
+                var created = Store.Add(name);
+                Close();
+                Nav.NavigateTo($"boards/{created.Id}");
+                return;
+            }
+
+            if (board is not { } current) return;
+            if (editor == "board")
+            {
+                Store.Update(current.Id, value => value with
+                {
+                    Name = name, Color = Color(draftColor, "#0d1117"),
+                    Border = Color(draftBorder, Board.DefaultBorder), Image = draftImage
+                });
+                imageVersion++;
+            }
+            else if (editor == "task")
+            {
+                UpdateTask(selectedSlot, existing =>
+                {
+                    if (existing != originalTask)
+                        throw new InvalidOperationException("This slot changed. Reopen the editor and try again.");
+                    return new Todo(name, draftNotes.Trim(), draftDone,
+                        Color(draftColor, Board.DefaultSurface), Color(draftBorder, Board.DefaultBorder));
+                });
+            }
+
+            Refresh();
+            Close();
+            notice = "Changes saved.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            error = ex is InvalidOperationException ? ex.Message : "Changes could not be saved.";
+        }
+    }
+
+    private void UpdateTask(int slot, Func<Todo?, Todo?> update)
+    {
+        if (board is not { } current) return;
+        Store.Update(current.Id, value =>
+        {
+            Todo?[] tasks = [.. value.Tasks];
+            tasks[slot] = update(tasks[slot]);
+            return value with { Tasks = tasks };
+        });
+    }
+
+    private void Toggle(int slot)
+    {
+        try
+        {
+            UpdateTask(slot, value => value is null ? null : value with { Done = !value.Done });
+            Refresh();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            notice = "The task could not be updated.";
+        }
+    }
+
+    private async Task Delete()
+    {
+        if (board is not { } current || editor is null) return;
+        var deletingBoard = editor == "board";
+        var slot = selectedSlot;
+        var expected = originalTask;
+        if (!await JS.InvokeAsync<bool>("confirm", deletingBoard ? "Delete this board and all its tasks?" : "Delete this task?")) return;
+        try
+        {
+            if (deletingBoard) Store.Delete(current.Id);
+            else if (board?.Id == current.Id)
+            {
+                UpdateTask(slot, existing => existing == expected ? null :
+                    throw new InvalidOperationException("This slot changed. Reopen the editor and try again."));
+            }
+            Close();
+            Refresh();
+            if (deletingBoard) Nav.NavigateTo("");
+            notice = deletingBoard ? "Board deleted." : "Task deleted.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            error = "The item could not be deleted.";
+        }
+    }
+
+    private async Task CopyLink()
+    {
+        if (board is not { } current) return;
+        var link = Nav.ToAbsoluteUri($"boards/{current.Id}").ToString();
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", link);
+            notice = "Board link copied.";
+        }
+        catch (JSException) { notice = link; }
+    }
+}
