@@ -1,0 +1,155 @@
+@inject ThemeStore Themes
+@inject IJSRuntime JS
+
+<div class="overlay">
+    <section class="editor theme-editor" role="dialog" aria-modal="true" aria-labelledby="theme-title" @onkeydown="HandleKey">
+        <div class="editor-head">
+            <h2 id="theme-title">Color themes</h2>
+            <button type="button" class="plain" aria-label="Close themes" @onclick="Closed">✕</button>
+        </div>
+
+        <div class="theme-library">
+            <label>Theme
+                <select value="@(original?.Id.ToString() ?? "")" @onchange="Select">
+                    @if (original is null)
+                    {
+                        <option value="">New theme</option>
+                    }
+                    @foreach (var theme in library)
+                    {
+                        <option value="@theme.Id">@theme.Name</option>
+                    }
+                </select>
+            </label>
+            <button type="button" @onclick="NewTheme">＋ New theme</button>
+        </div>
+
+        <form @onsubmit="Save" @onsubmit:preventDefault>
+            <label>Theme name
+                <input required maxlength="100" @bind="name" />
+            </label>
+            <div class="theme-colors">
+                <label>Board background <input type="color" value="@draft.BoardBackground" @onchange='e => draft = draft with { BoardBackground = ReadColor(e, draft.BoardBackground) }' /></label>
+                <label>Board border <input type="color" value="@draft.BoardBorder" @onchange='e => draft = draft with { BoardBorder = ReadColor(e, draft.BoardBorder) }' /></label>
+                <label>Task background <input type="color" value="@draft.TaskBackground" @onchange='e => draft = draft with { TaskBackground = ReadColor(e, draft.TaskBackground) }' /></label>
+                <label>Task border <input type="color" value="@draft.TaskBorder" @onchange='e => draft = draft with { TaskBorder = ReadColor(e, draft.TaskBorder) }' /></label>
+                <label>Accent <input type="color" value="@draft.Accent" @onchange='e => draft = draft with { Accent = ReadColor(e, draft.Accent) }' /></label>
+                <label>Completion <input type="color" value="@draft.Completion" @onchange='e => draft = draft with { Completion = ReadColor(e, draft.Completion) }' /></label>
+                <label>Board glow <input type="color" value="@draft.Tint" @onchange='e => draft = draft with { Tint = ReadColor(e, draft.Tint) }' /></label>
+            </div>
+            <div class="theme-preview" aria-label="Color preview" style="@PreviewStyle">
+                <span>Board preview</span>
+                <div class="theme-sample">
+                    <span class="theme-swatch" title="Completion color"></span>
+                    <span class="theme-swatch theme-swatch-accent" title="Accent color"></span>
+                    <span>Task preview</span>
+                </div>
+            </div>
+            @if (error is not null)
+            {
+                <p class="error" role="alert">@error</p>
+            }
+            @if (notice is not null)
+            {
+                <p class="theme-status" role="status">@notice</p>
+            }
+            <div class="editor-actions">
+                @if (original is not null && library.Length > 1)
+                {
+                    <button class="danger" type="button" @onclick="Delete">Delete theme</button>
+                }
+                <span class="spacer"></span>
+                <button type="button" @onclick="Closed">Close</button>
+                <button class="primary" type="submit">@(original is null ? "Create theme" : "Save changes")</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+@code {
+    [Parameter] public Guid SelectedThemeId { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private ColorTheme[] library = [];
+    private ColorTheme? original;
+    private ColorTheme draft = ColorTheme.Dark;
+    private string name = "";
+    private string? error, notice;
+
+    protected override void OnInitialized()
+    {
+        library = Themes.List();
+        Load(Themes.Find(SelectedThemeId));
+    }
+
+    private string PreviewStyle => $"--preview-board:{draft.BoardBackground};--preview-border:{draft.BoardBorder};" +
+        $"--preview-task:{draft.TaskBackground};--preview-task-border:{draft.TaskBorder};" +
+        $"--preview-glow:{draft.Tint};--preview-accent:{draft.Accent};--preview-completion:{draft.Completion}";
+
+    private void Select(ChangeEventArgs args)
+    {
+        if (Guid.TryParse(args.Value?.ToString(), out var id))
+            Load(Themes.Find(id));
+    }
+
+    private void Load(ColorTheme theme)
+    {
+        original = draft = theme;
+        name = theme.Name;
+        error = notice = null;
+    }
+
+    private void NewTheme()
+    {
+        original = null;
+        draft = draft with { Id = Guid.NewGuid() };
+        name = "";
+        error = notice = null;
+    }
+
+    private static string ReadColor(ChangeEventArgs args, string fallback) =>
+        ColorTheme.ValidateColor(args.Value?.ToString(), fallback);
+
+    private async Task Save()
+    {
+        try
+        {
+            var next = draft with { Name = name.Trim() };
+            Themes.Save(next, original);
+            library = Themes.List();
+            Load(next);
+            notice = "Theme saved.";
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            notice = null;
+            error = ex is InvalidOperationException ? ex.Message : "The theme could not be saved.";
+        }
+    }
+
+    private async Task Delete()
+    {
+        if (original is not { } theme || !await JS.InvokeAsync<bool>("confirm",
+            $"Delete {theme.Name}? Boards using it will use the first available theme."))
+            return;
+
+        try
+        {
+            Themes.Delete(theme);
+            library = Themes.List();
+            Load(library[0]);
+            notice = "Theme deleted.";
+            await Changed.InvokeAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            notice = null;
+            error = ex is InvalidOperationException ? ex.Message : "The theme could not be deleted.";
+        }
+    }
+
+    private Task HandleKey(KeyboardEventArgs args) =>
+        args.Key == "Escape" ? Closed.InvokeAsync() : Task.CompletedTask;
+}

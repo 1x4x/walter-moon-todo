@@ -50,7 +50,7 @@ main { width: min(1120px, calc(100% - 2.5rem)); margin: 2rem auto; }
     border: 4px solid var(--board-border);
     border-radius: 14px;
     background-color: var(--board-bg);
-    background-image: linear-gradient(110deg, #010409e6, #01040948), var(--board-image, radial-gradient(ellipse at 87% 3%, #254e774d, transparent 65%));
+    background-image: linear-gradient(110deg, #010409e6, #01040948), var(--board-image, radial-gradient(ellipse at 87% 3%, color-mix(in srgb, var(--theme-tint) 30%, transparent), transparent 65%));
     background-size: cover;
     background-position: center;
 }
@@ -65,11 +65,11 @@ progress { accent-color: #3fb950; width: 84px; height: .55rem; }
 .task h2 { font-size: 1rem; margin: .13rem 0 0; overflow-wrap: anywhere; text-shadow: 0 1px 3px #010409; }
 input[type=checkbox] { width: 1rem; height: 1rem; accent-color: #3fb950; cursor: pointer; margin: .22rem 0 0; }
 .task p { margin: .55rem 0 0 1.65rem; color: #ced7e0; font-size: .9rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; text-shadow: 0 1px 3px #010409; }
-.complete { background: color-mix(in srgb, var(--task-bg) 35%, #0d1117); border-color: color-mix(in srgb, var(--task-border) 55%, #0d1117); }
+.complete { background: color-mix(in srgb, var(--task-bg) 35%, var(--theme-bg)); border-color: color-mix(in srgb, var(--task-border) 55%, var(--theme-bg)); }
 .complete h2 { color: #a5aeb9; text-decoration: line-through; }
 .complete p { color: var(--muted); }
 .plain { background: transparent; padding: .15rem .35rem; border-color: transparent; color: var(--muted); font-size: .82rem; }
-.empty-slot { background: #161b224f; color: var(--muted); border: 4px dashed var(--slot-border); }
+.empty-slot { background: #161b224f; color: var(--muted); border: 4px dashed var(--board-border); }
 .empty-slot:hover { color: #e6edf3; background: var(--surface); border-color: var(--accent); }
 .add-symbol { color: var(--accent); margin-right: .25rem; }
 .no-board { padding: 2rem; background: var(--surface); border-radius: 12px; }
@@ -103,14 +103,49 @@ form { display: grid; gap: .85rem; }
     border: 4px solid var(--board-border);
     border-radius: 14px;
     background-color: var(--board-bg);
-    background-image: linear-gradient(110deg, #010409b3, #01040930), var(--board-image, radial-gradient(ellipse at 87% 3%, #254e774d, transparent 65%));
+    background-image: linear-gradient(110deg, #010409b3, #01040930), var(--board-image, radial-gradient(ellipse at 87% 3%, color-mix(in srgb, var(--theme-tint) 30%, transparent), transparent 65%));
     background-size: cover;
     background-position: center;
     padding: clamp(.65rem, 2vw, 1rem);
 }
 .board-header { border: 0; background: none; }
 .board-intro { text-shadow: 0 1px 5px #010409, 0 1px 7px #010409; }
-.empty-slot { background: #0d1117d9; }
+.empty-slot { background: color-mix(in srgb, var(--theme-bg) 85%, transparent); }
 .task h2, .task p, .task .plain { color: var(--task-fg); text-shadow: none; }
 .task .plain:hover { background: transparent; border-color: currentColor; }
-.complete h2, .complete p, .complete .plain { color: #b6bec8; }
+.complete h2, .complete p, .complete .plain { color: var(--done-fg); }
+
+.board-shell progress, .board-shell input[type=checkbox] { accent-color: var(--theme-completion); }
+.theme-editor { width: min(100%, 560px); }
+.theme-library { display: flex; align-items: end; gap: .6rem; margin-bottom: .85rem; }
+.theme-library label { flex: 1; min-width: 0; }
+.theme-library select { width: 100%; }
+.theme-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: .65rem; }
+.theme-preview {
+    display: grid;
+    gap: .65rem;
+    padding: .8rem;
+    border: 4px solid var(--preview-border);
+    border-radius: 9px;
+    background: radial-gradient(ellipse at 87% 3%, color-mix(in srgb, var(--preview-glow) 30%, transparent), transparent 65%), var(--preview-board);
+}
+.theme-preview > span, .theme-sample > span:last-child {
+    justify-self: start;
+    color: #e6edf3;
+    background: #010409;
+    padding: .15rem .35rem;
+    border-radius: 4px;
+    font-size: .82rem;
+}
+.theme-sample {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .65rem;
+    border: 4px solid var(--preview-task-border);
+    border-radius: 7px;
+    background: var(--preview-task);
+}
+.theme-swatch { width: 1rem; height: 1rem; border-radius: 4px; background: var(--preview-completion); }
+.theme-swatch-accent { background: var(--preview-accent); }
+.theme-status { color: var(--muted); margin: 0; }

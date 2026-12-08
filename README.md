@@ -22,6 +22,12 @@ Moon Todo is a C# and Blazor Server app for managing tasks on shareable, nine-sl
 - 🖼️ **Board backgrounds** · Upload, replace, or remove a PNG, JPEG, WebP, or GIF up to 2 MB in **Board settings**.
 - 🔗 **Board links** · Use **Copy link** to share a stable `/boards/{id}` URL that opens the selected board directly.
 
+## Color themes
+
+Open **Color themes** to create, rename, recolor, or delete reusable themes. The 43 presets include **Dark Mode**, **Dark Blue**, and **Pink and Purple**. Select a theme when creating a board or in **Board settings**. Use **Use custom colors** on a board or task to override its background and border.
+
+Themes are saved beside the board data in `themes.json`. Set `MOON_TODO_THEMES` to use a different file.
+
 ## ▶️ Run locally
 
 From the repository folder, with the .NET 9 SDK installed, run:

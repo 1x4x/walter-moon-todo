@@ -9,6 +9,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddSingleton<BoardStore>();
+builder.Services.AddSingleton<ThemeStore>();
 if (builder.Configuration["MOON_TODO_KEYS"] is { Length: > 0 } keyPath)
     builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyPath));
 else if (builder.Environment.IsDevelopment())

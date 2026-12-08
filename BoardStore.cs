@@ -2,9 +2,9 @@ using System.Text.Json;
 
 namespace MoonTodo;
 
-public sealed record Todo(string Title, string Notes, bool Done, string Color, string Border);
+public sealed record Todo(string Title, string Notes, bool Done, string Color, string Border, bool? CustomColors = null);
 public sealed record BoardImage(string ContentType, byte[] Bytes);
-public sealed record Board(Guid Id, string Name, string Color, string Border, Todo?[] Tasks, BoardImage? Image = null)
+public sealed record Board(Guid Id, string Name, string Color, string Border, Todo?[] Tasks, BoardImage? Image = null, Guid ThemeId = default, bool? CustomColors = null)
 {
     public const int Capacity = 9;
     public const string DefaultBorder = "#30363d";
@@ -50,11 +50,11 @@ public sealed class BoardStore(IWebHostEnvironment environment, IConfiguration c
         lock (gate) return Read().Find(board => board.Id == id);
     }
 
-    public Board Add(string name)
+    public Board Add(string name, Guid themeId = default)
     {
         lock (gate)
         {
-            var board = Board.Create(name);
+            var board = Board.Create(name) with { ThemeId = themeId };
             Commit([.. Read(), board]);
             return board;
         }
