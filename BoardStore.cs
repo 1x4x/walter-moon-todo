@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace MoonTodo;
 
-public sealed record Todo(string Title, string Notes, bool Done, string Color, string Border, bool? CustomColors = null);
+public sealed record Todo(string Title, string Notes, bool Done, string Color, string Border, bool? CustomColors = null, bool? CustomBorder = null);
 public sealed record BoardImage(string ContentType, byte[] Bytes);
 public sealed record Board(Guid Id, string Name, string Color, string Border, Todo?[] Tasks, BoardImage? Image = null, Guid ThemeId = default, bool? CustomColors = null)
 {

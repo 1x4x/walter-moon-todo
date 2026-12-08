@@ -117,14 +117,41 @@
                     <label>Notes <textarea @bind="draftNotes" maxlength="2000" rows="4"></textarea></label>
                     <label class="inline"><input type="checkbox" @bind="draftDone" /> Completed</label>
                 }
+                @if (editor == "task")
+                {
+                    <fieldset class="border-palette">
+                        <legend>Task border color</legend>
+                        <div class="border-options">
+                            @foreach (var (label, color) in TaskBorderPalette)
+                            {
+                                <button type="button" class="border-swatch" style="--swatch:@color"
+                                        title="@label" aria-label="@label"
+                                        aria-pressed="@(draftTaskBorderOverride && draftBorder == color ? "true" : "false")"
+                                        @onclick="() => SelectTaskBorder(color)"></button>
+                            }
+                        </div>
+                        <button type="button" class="theme-border-option"
+                                aria-pressed="@(!draftTaskBorderOverride ? "true" : "false")"
+                                @onclick="() => SelectTaskBorder(null)">Use theme border</button>
+                        <label>Custom border color
+                            <input type="color" value="@(draftTaskBorderOverride ? draftBorder : CurrentTheme.TaskBorder)"
+                                   @onchange="e => SelectTaskBorder(e.Value?.ToString())" />
+                        </label>
+                    </fieldset>
+                }
                 @if (editor != "new")
                 {
-                    <label class="inline"><input type="checkbox" checked="@draftCustomColors" @onchange="SetCustomColors" /> Use custom colors</label>
+                    <label class="inline"><input type="checkbox" checked="@draftCustomColors" @onchange="SetCustomColors" />
+                        @(editor == "task" ? "Use custom task background" : "Use custom colors")
+                    </label>
                     @if (draftCustomColors)
                     {
                         <div class="colors">
                             <label>Background color <input type="color" @bind="draftColor" /></label>
-                            <label>Border color <input type="color" @bind="draftBorder" /></label>
+                            @if (editor == "board")
+                            {
+                                <label>Border color <input type="color" @bind="draftBorder" /></label>
+                            }
                         </div>
                     }
                 }
@@ -163,7 +190,15 @@
     private ColorTheme[] themeOptions = [];
     private ColorTheme CurrentTheme => ResolveTheme(board?.ThemeId ?? Guid.Empty);
     private Guid draftThemeId;
-    private bool draftCustomColors, showThemes;
+    private bool draftCustomColors, draftTaskBorderOverride, showThemes;
+
+    private static readonly (string Name, string Color)[] TaskBorderPalette =
+    [
+        ("Slate", "#6e7681"), ("Silver", "#c9d1d9"), ("Red", "#f85149"), ("Coral", "#ff7b72"),
+        ("Orange", "#f0883e"), ("Amber", "#d29922"), ("Yellow", "#e3b341"), ("Lime", "#a4d233"),
+        ("Green", "#3fb950"), ("Mint", "#56d364"), ("Teal", "#39c5bb"), ("Cyan", "#76e3ea"),
+        ("Blue", "#58a6ff"), ("Indigo", "#6c79f6"), ("Purple", "#bc8cff"), ("Pink", "#f778ba")
+    ];
     private Board? board;
     private string? editor, error, notice;
     private string draftName = "", draftNotes = "", draftColor = "", draftBorder = "";
@@ -212,7 +247,7 @@
     {
         var custom = TaskHasCustomColors(todo);
         var background = custom ? todo.Color : theme.TaskBackground;
-        var border = custom ? todo.Border : theme.TaskBorder;
+        var border = (todo.CustomBorder ?? custom) ? todo.Border : theme.TaskBorder;
         return $"--task-bg:{background};--task-border:{border};--task-fg:{TaskForeground(background)};" +
             $"--done-fg:{(TaskForeground(theme.BoardBackground) == "#000000" ? "#414953" : "#b6bec8")}";
     }
@@ -230,7 +265,13 @@
         if (!draftCustomColors) return;
         var theme = editor == "board" ? ResolveTheme(draftThemeId) : CurrentTheme;
         draftColor = editor == "board" ? theme.BoardBackground : theme.TaskBackground;
-        draftBorder = editor == "board" ? theme.BoardBorder : theme.TaskBorder;
+        if (editor == "board") draftBorder = theme.BoardBorder;
+    }
+
+    private void SelectTaskBorder(string? color)
+    {
+        draftTaskBorderOverride = color is not null;
+        draftBorder = ColorTheme.ValidateColor(color, CurrentTheme.TaskBorder);
     }
 
     private void SwitchBoard(ChangeEventArgs args)
@@ -272,6 +313,7 @@
         draftNotes = todo?.Notes ?? "";
         draftDone = todo?.Done ?? false;
         draftCustomColors = todo is not null && TaskHasCustomColors(todo);
+        draftTaskBorderOverride = todo?.CustomBorder ?? draftCustomColors;
         draftColor = todo?.Color ?? Board.DefaultSurface;
         draftBorder = todo?.Border ?? Board.DefaultBorder;
         editor = "task";
@@ -373,7 +415,8 @@
                     if (existing != originalTask)
                         throw new InvalidOperationException("This slot changed. Reopen the editor and try again.");
                     return new Todo(name, draftNotes.Trim(), draftDone,
-                        Color(draftColor, Board.DefaultSurface), Color(draftBorder, Board.DefaultBorder), draftCustomColors);
+                        Color(draftColor, Board.DefaultSurface), Color(draftBorder, Board.DefaultBorder),
+                        draftCustomColors, draftTaskBorderOverride);
                 });
             }
 

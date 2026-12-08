@@ -149,3 +149,11 @@ form { display: grid; gap: .85rem; }
 .theme-swatch { width: 1rem; height: 1rem; border-radius: 4px; background: var(--preview-completion); }
 .theme-swatch-accent { background: var(--preview-accent); }
 .theme-status { color: var(--muted); margin: 0; }
+
+.border-palette { display: grid; gap: .55rem; min-width: 0; margin: 0; padding: .65rem; border: 1px solid var(--line); border-radius: 7px; }
+.border-palette legend { padding: 0 .25rem; font-size: .9rem; }
+.border-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(34px, 1fr)); gap: .45rem; }
+.border-swatch, .border-swatch:hover { min-height: 34px; background: var(--swatch); border: 1px solid #ffffff40; }
+.border-swatch[aria-pressed=true] { outline: 2px solid #e6edf3; outline-offset: 2px; }
+.theme-border-option { justify-self: start; font-size: .85rem; }
+.theme-border-option[aria-pressed=true] { border-color: var(--accent); }
