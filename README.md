@@ -4,7 +4,15 @@
 
 Moon Todo is a C# and Blazor Server app for managing tasks on shareable, nine-slot boards. It runs on .NET 9 and uses a GitHub-inspired dark palette.
 
-![Moon Todo board with a custom background, eight tasks, and one empty slot](docs/moon-todo-current-board.png)
+## Board screenshots
+
+### Moon Todo
+
+![Moon Todo board with a pizza background, eight tasks, and one empty slot](docs/moon-todo-current-board.png)
+
+### Walter
+
+![Walter board with a blueberry background, three tasks, and six empty slots](docs/walter-board.png)
 
 ## Features
 
